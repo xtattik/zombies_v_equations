@@ -1,0 +1,1084 @@
+<!DOCTYPE html>
+<!--
+===========================================================
+ 🧟‍♂️ ZOMBIES vs EQUATIONS
+===========================================================
+ Author: Nathan Jones
+ Code Support DeBugging (because JS is not my specialty): ChatGPT and Claude
+ Version: 5.7
+ Date: November 2025
+
+ DESCRIPTION:
+ ----------------------------------------------------------
+ An educational browser-based maths game for exploring
+ linear equations on the Cartesian plane.
+
+ Students fire "lasers" represented by equations
+ (e.g. y = 2x + 3) to destroy zombies hidden on a grid.
+ Each line remains visible for strategic reference.
+
+ The game reports how many zombies are above, below,
+ or hit by each equation, encouraging algebraic reasoning,
+ spatial awareness, and efficient problem solving.
+
+ FEATURES:
+ ----------------------------------------------------------
+ - Fully self-contained single HTML file (no internet needed)
+ - Adjustable zombie count (1–15)
+ - Easy / Medium / Hard / Boss difficulty modes:
+     • Easy   – all lines allowed
+     • Medium – one vertical and one horizontal shot allowed
+     • Hard   – no vertical or horizontal lines
+     • Boss   - Boss zombie with 5 health, have to kill minions to injure the boss
+ - Supports decimals, fractions, and mixed fractions
+     e.g. (1/2)x, 3 1/2x, (3 1/2)x, -x, etc.
+ - Miltiple modes for equation - general, gradient-point and gradient-int
+ - Help popup with in-game instructions
+ - Scoreboard with shots, kills, and accuracy
+ - Equation history list for reflection
+ - Works offline in any modern browser (Windows, Mac, Chromebook)
+
+ EDUCATIONAL FOCUS:
+ ----------------------------------------------------------
+ - Understanding slope and intercept in y = mx + b
+ - Linking algebraic and graphical representations
+ - Developing efficiency and strategy in mathematical reasoning
+ - Reinforcing fractional and negative gradient concepts
+
+ License: Educational use permitted with attribution.
+===========================================================
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zombie vs Lasers</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🧟</text></svg>" />
+  <style>
+    body {
+      font-family: "Segoe UI", sans-serif;
+      background: #111;
+      color: #eee;
+      text-align: center;
+      margin: 0;
+      padding: 20px;
+    }
+    #gameCanvas {
+      background: #222;
+      border: 2px solid #555;
+      margin: 20px auto;
+      display: block;
+    }
+    input, select {
+      font-size: 1.1em;
+      padding: 6px;
+      text-align: center;
+    }
+    button {
+      padding: 6px 12px;
+      margin-left: 5px;
+      font-size: 1em;
+      cursor: pointer;
+    }
+    #output, #scoreboard {
+      margin-top: 10px;
+      font-size: 1.1em;
+    }
+    #scoreboard { color: #8f8; }
+  </style>
+</head>
+<body>
+  <h1>🧟 Zombies Vs Linear Equations</h1>
+  <canvas id="gameCanvas" width="500" height="500"></canvas>
+
+  <div>
+    <input id="eqInput" placeholder="Enter equation (e.g. y=2x+1)" onkeydown="if(event.key==='Enter') fireLaser()" />
+    <button onclick="fireLaser()">Fire!</button>
+    <button onclick="restartGame()">Restart</button>
+	<button onclick="showHelp()">Help</button>
+    <br><br>
+    <label for="zombieCount">Zombies: </label>
+    <select id="zombieCount" onchange="restartGame()">
+      <option value="1">1</option>
+      <option value="2">2</option>
+      <option value="3">3</option>
+      <option value="4">4</option>
+      <option value="5" selected>5</option>
+      <option value="6">6</option>
+      <option value="7">7</option>
+      <option value="8">8</option>
+      <option value="9">9</option>
+      <option value="10">10</option>
+      <option value="11">11</option>
+      <option value="12">12</option>
+      <option value="13">13</option>
+      <option value="14">14</option>
+      <option value="15">15</option>
+    </select>
+    <label for="difficulty">Difficulty: </label>
+	<select id="difficulty" onchange="restartGame()">
+	  <option value="easy" selected>Easy (All lines allowed)</option>
+	  <option value="medium">Medium (1 vertical & 1 horizontal max)</option>
+	  <option value="hard">Hard (no vertical or horizontal)</option>
+      <option value="boss">Boss Mode 🧟‍🔥</option>
+	</select>
+  <br><br>
+  <label for="equationFormat">Equation Format: </label>
+  <select id="equationFormat" onchange="restartGame()">
+    <option value="slope-intercept" selected>Slope-Intercept -> y=mx+b</option>
+    <option value="point-slope">Point-Slope -> y-b=m(x-a)</option>
+    <option value="general">General Form (ax+by+c=0)</option>
+  </select>
+  </div>
+
+  <div id="output"></div>
+  <div id="scoreboard"></div>
+  <div id="equationList" style="margin-top:10px; font-family:monospace; color:#9cf;"></div>
+  <div id="helpPopup" style="
+    display:none;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%);
+    background:#222;
+    color:#eee;
+    border:2px solid #555;
+    border-radius:10px;
+    padding:20px;
+    width:400px;
+    max-height:80vh;
+    text-align:left;
+    z-index:1000;
+    box-shadow:0 0 20px #000;
+    overflow-y:auto;
+  ">
+    <h2 style="text-align:center;">🧟 Zombie Lasers Help</h2>
+    <div style="padding-right:10px;">
+      <p>
+        <strong>Goal:</strong> Destroy all zombies using the fewest equations.<br><br>
+        <strong>How to play:</strong>
+      </p>
+      <ul>
+        <li>Type a line equation in your selected format (General, Point-Slope, or Slope-Intercept — e.g. <code>y=2x+3</code>)</li>
+        <li>Horizontal lines: <code>y=4</code>, Vertical lines: <code>x=-2</code> will also work</li>
+		    <li>Fractions or decimals are permitted e.g. <code>y=0.5x+2</code> or <code>y=1/2x-3</code></li>
+        <li>Each line is a laser – zombies on the line are hit.</li>
+        <li>Zombies exist on grid intersection points e.g. (1,4) or (5,-3)</li>
+        <li>This is where the glowing eye is on the image, and this is your target for the zombie - headshots only</li>
+        <li>You can change the difficulty to limit use of vertical and horizontal lines</li>
+        <li>Changing difficulties and/or equation forms will restart the game</li>
+        <li>Try to finish with the fewest shots possible!</li>
+      </ul>
+      <p><strong>Boss Mode:</strong></p>
+      <ul>
+        <li>All minion zombies need to be killed before the boss can be hurt</li>
+        <li>A new minion spawns after every turn</li>
+        <li>You will need to hit the last zombie and the boss simultaneously to do damage</li>
+        <li>After damaging the boss, 3 new minions spawn as a wave</li>
+        <li>If the zombie count reaches 20 you will be swarmed and your brains consumed</li>
+        <li>Lasers disappear after 3 seconds to reduce screen clutter</li>
+        <li>Vertical and horizontal lines are disabled in Boss mode</li>
+      </ul>
+    </div>
+    <div style="text-align:center; padding-top:10px;">
+      <button onclick="closeHelp()">Close</button>
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    const gridSize = 10;
+    const scale = canvas.width / (gridSize * 2 + 1);
+
+    let zombies = [];
+    let lasers = [];
+    let shots = 0;
+    let kills = 0;
+	  let verticalUsed = false;
+	  let horizontalUsed = false;
+    let boss = null;
+    let bossHealth = 0;
+    let bossMode = false;
+
+    function randInt(min, max) {
+      return Math.floor(Math.random() * (max - min + 1)) + min;
+    }
+
+    function initZombies(count) {
+      zombies = [];
+      while (zombies.length < count) {
+        const x = randInt(-gridSize, gridSize);
+        const y = randInt(-gridSize, gridSize);
+        if (!zombies.some(z => z.x === x && z.y === y)) {
+          zombies.push({ x, y, alive: true });
+        }
+      }
+    }
+
+    function drawGrid() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const c = canvas.width / 2;
+
+      // Grid lines
+      ctx.strokeStyle = "#333";
+      ctx.lineWidth = 1;
+      for (let i = -gridSize; i <= gridSize; i++) {
+        const pos = c + i * scale;
+        ctx.beginPath();
+        ctx.moveTo(pos, 0);
+        ctx.lineTo(pos, canvas.height);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(0, pos);
+        ctx.lineTo(canvas.width, pos);
+        ctx.stroke();
+      }
+
+      // Axes
+      ctx.strokeStyle = "#888";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, c);
+      ctx.lineTo(canvas.width, c);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(c, 0);
+      ctx.lineTo(c, canvas.height);
+      ctx.stroke();
+
+      // Axis labels
+      ctx.save();
+      ctx.fillStyle = "#666";
+      ctx.font = `${Math.max(9, scale * 0.45)}px Segoe UI`;
+      for (let i = -gridSize; i <= gridSize; i++) {
+        if (i === 0) continue;
+        // x-axis: number i sits at canvas x = c + i*scale, just below the axis
+        ctx.textAlign = "center";
+        ctx.textBaseline = "top";
+        ctx.fillText(i, c + i * scale, c + 3);
+        // y-axis: math value i sits at canvas y = c - i*scale, just right of the axis
+        ctx.textAlign = "left";
+        ctx.textBaseline = "middle";
+        ctx.fillText(i, c + 3, c - i * scale);
+      }
+      // Origin label
+      ctx.textAlign = "left";
+      ctx.textBaseline = "top";
+      ctx.fillText("0", c + 3, c + 3);
+      ctx.restore();
+
+      // Lasers
+      lasers.forEach(drawLaser);
+
+      // Draw zombies (alive = lime, dead = gray circle with X)
+      zombies.forEach(z => {
+        const zx = c + z.x * scale;
+        const zy = c - z.y * scale;
+
+        // Boss mode: hide dead zombies completely
+        if (bossMode && !z.alive) return;
+
+        // Draw zombie
+        if (z.alive) {
+          // Alive zombie - green emoji
+          ctx.font = `${scale * 0.8}px Segoe UI Emoji`;
+          ctx.fillStyle = "lime";
+          ctx.fillText("🧟", zx - scale * 0.4, zy + scale * 0.4);
+        } else {
+          // Dead zombie - gray circle with red X
+          ctx.fillStyle = "#555";
+          ctx.beginPath();
+          ctx.arc(zx, zy, scale * 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          
+          ctx.strokeStyle = "#f33";
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(zx - scale * 0.2, zy - scale * 0.2);
+          ctx.lineTo(zx + scale * 0.2, zy + scale * 0.2);
+          ctx.moveTo(zx + scale * 0.2, zy - scale * 0.2);
+          ctx.lineTo(zx - scale * 0.2, zy + scale * 0.2);
+          ctx.stroke();
+        }
+      });
+
+      // Draw boss if active
+      if (bossMode && boss && boss.alive) {
+        const bx = c + boss.x * scale;
+        const by = c - boss.y * scale;
+        ctx.font = `${scale * 1.2}px Segoe UI Emoji`;
+        ctx.fillStyle = "#f55";
+        ctx.fillText("💀", bx - scale * 0.6, by + scale * 0.5);
+      }
+
+    }
+
+    function drawLaser(line) {
+      const c = canvas.width / 2;
+      
+      // In boss mode, check if laser should be removed (older than 3 seconds)
+      if (bossMode && line.timestamp) {
+        const age = Date.now() - line.timestamp;
+        if (age > 3000) return; // Don't draw if older than 3 seconds
+      }
+      
+      ctx.strokeStyle = "red";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      if (line.vertical) {
+        const x = c + line.xVal * scale;
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, canvas.height);
+      } else {
+        const x1 = -gridSize, x2 = gridSize;
+        const y1 = line.m * x1 + line.b;
+        const y2 = line.m * x2 + line.b;
+        ctx.moveTo(c + x1 * scale, c - y1 * scale);
+        ctx.lineTo(c + x2 * scale, c - y2 * scale);
+      }
+      ctx.stroke();
+    }
+
+    function updatePlaceholder() {
+      const format = document.getElementById("equationFormat").value;
+      const input = document.getElementById("eqInput");
+      
+      switch(format) {
+        case "slope-intercept":
+          input.placeholder = "Enter equation (e.g. y=2x+1)";
+          break;
+        case "point-slope":
+          input.placeholder = "Enter equation (e.g. y-3=2(x-1))";
+          break;
+        case "general":
+          input.placeholder = "Enter equation (e.g. 2x+3y-6=0)";
+          break;
+      }
+    }
+
+    function parseEquation(input) {
+      const format = document.getElementById("equationFormat").value;
+      
+      switch(format) {
+        case "slope-intercept":
+          return parseSlopeIntercept(input);
+        case "point-slope":
+          return parsePointSlope(input);
+        case "general":
+          return parseGeneralForm(input);
+        default:
+          return parseSlopeIntercept(input); // fallback
+      }
+    }
+
+    // Helper function to parse numeric values (decimals, fractions, mixed fractions)
+    function parseNumericValue(s) {
+      if (!s || s === '' || s === '+') return 1;
+      if (s === '-') return -1;
+      
+      s = s.trim();
+      
+      // Remove outer parentheses if present
+      if (s.startsWith('(') && s.endsWith(')')) {
+        s = s.slice(1, -1).trim();
+      }
+      
+      // Mixed fraction like "3 1/2" or "-3 1/2"
+      const mixedMatch = s.match(/^([+-]?)(\d+)\s+(\d+)\/(\d+)$/);
+      if (mixedMatch) {
+        const sign = mixedMatch[1] === '-' ? -1 : 1;
+        const whole = parseInt(mixedMatch[2], 10);
+        const num = parseInt(mixedMatch[3], 10);
+        const den = parseInt(mixedMatch[4], 10);
+        if (den === 0) return NaN;
+        return sign * (whole + num / den);
+      }
+      
+      // Simple fraction like "1/2" or "-3/4"
+      const fracMatch = s.match(/^([+-]?)(\d+)\/(\d+)$/);
+      if (fracMatch) {
+        const sign = fracMatch[1] === '-' ? -1 : 1;
+        const num = parseInt(fracMatch[2], 10);
+        const den = parseInt(fracMatch[3], 10);
+        if (den === 0) return NaN;
+        return sign * (num / den);
+      }
+      
+      // Decimal or integer
+      if (/^[+-]?\d+(\.\d+)?$/.test(s)) {
+        return parseFloat(s);
+      }
+      
+      // Try to evaluate as expression
+      if (/^[0-9+\-*/().\s\/]+$/.test(s)) {
+        try {
+          const val = Function(`"use strict"; return (${s});`)();
+          return typeof val === 'number' && isFinite(val) ? val : NaN;
+        } catch {
+          return NaN;
+        }
+      }
+      
+      return NaN;
+    }
+
+    // SLOPE-INTERCEPT PARSER: y = mx + b
+    function parseSlopeIntercept(input) {
+      input = input.replace(/\s+/g, ''); // remove spaces
+
+      // Vertical line: x = constant
+      if (/^x=-?\d+(\.\d+)?$/.test(input)) {
+        return { vertical: true, xVal: parseFloat(input.split('=')[1]) };
+      }
+
+      // Must start with y=
+      if (!input.toLowerCase().startsWith('y=')) return null;
+      let rhs = input.slice(2); // right-hand side after 'y='
+
+      // Horizontal line: y = constant (no 'x' present)
+      if (!/x/.test(rhs)) {
+        const val = parseNumericValue(rhs);
+        if (!isFinite(val) || isNaN(val)) return null;
+        return { m: 0, b: val };
+      }
+
+      // Split into slope part (before 'x') and intercept part (after 'x')
+      const xIndex = rhs.indexOf('x');
+      let mPart = rhs.slice(0, xIndex);
+      let bPart = rhs.slice(xIndex + 1);
+
+      // Parse slope
+      const m = parseNumericValue(mPart);
+      if (!isFinite(m) || isNaN(m)) return null;
+
+      // Parse intercept
+      let b = 0;
+      if (bPart && bPart !== '') {
+        b = parseNumericValue(bPart);
+        if (!isFinite(b) || isNaN(b)) return null;
+      }
+
+      return { m, b };
+    }
+
+    // POINT-SLOPE PARSER: (y-b) = m(x-a) or y-b = m(x-a)
+    function parsePointSlope(input) {
+      input = input.replace(/\s+/g, ''); // remove spaces
+      
+      // Special case: y = mx + b format (which is technically point-slope with a=0, b=0)
+      // This handles y=x+3, y=-x+2, etc.
+      if (input.toLowerCase().startsWith('y=')) {
+        const rightSide = input.slice(2); // everything after y=
+        
+        // If it contains parentheses with x inside, it's point-slope form like y=2(x+3)
+        // Remove the y= and process as if it was y-0=...
+        if (rightSide.includes('(') && rightSide.toLowerCase().includes('x')) {
+          // Continue processing as point-slope with a=0
+          input = 'y-0=' + rightSide;
+          // Don't return here, let it fall through to normal processing
+        } else {
+          // It's standard slope-intercept like y=2x+3
+          return parseSlopeIntercept(input);
+        }
+      }
+      
+      // Remove outer parentheses around entire y part if present: (y-a)=...
+      if (input.startsWith('(y')) {
+        const yEnd = input.indexOf(')');
+        if (yEnd !== -1) {
+          input = input.slice(1, yEnd) + input.slice(yEnd + 1);
+        }
+      }
+      
+      // Look for the equals sign
+      const eqIndex = input.indexOf('=');
+      if (eqIndex === -1) return null;
+      
+      const leftSide = input.slice(0, eqIndex);  // y-b part
+      const rightSide = input.slice(eqIndex + 1); // m(x-a) part
+      
+      // Parse left side: y-a or y+a or just y
+      if (!leftSide.toLowerCase().startsWith('y')) return null;
+      
+      const yPart = leftSide.slice(1); // everything after 'y'
+      let a = 0;
+      if (yPart !== '') {
+        a = parseNumericValue(yPart);
+        if (!isFinite(a) || isNaN(a)) return null;
+        a = -a; // because y-a means we subtract a, so a is actually negative
+      }
+      
+      // Parse right side: m(x-a) or (x-a) or just x
+      // Find the opening parenthesis for (x-a)
+      const parenIndex = rightSide.indexOf('(');
+      
+      // If no parenthesis, parse as: m*x + constant or just x + constant
+      if (parenIndex === -1) {
+        // Could be: x, -x, 2x-3, x+5, -x-2, etc.
+        
+        // Find where x is
+        const xIndexRight = rightSide.toLowerCase().indexOf('x');
+        if (xIndexRight === -1) return null;
+        
+        // Everything before x is the slope
+        const mPart = rightSide.slice(0, xIndexRight);
+        let m;
+        if (mPart === '' || mPart === '+') {
+          m = 1;
+        } else if (mPart === '-') {
+          m = -1;
+        } else {
+          m = parseNumericValue(mPart);
+          if (!isFinite(m) || isNaN(m)) return null;
+        }
+        
+        // Everything after x is the x-shift (which becomes part of b)
+        const afterX = rightSide.slice(xIndexRight + 1);
+        let xShift = 0;
+        if (afterX !== '') {
+          xShift = parseNumericValue(afterX);
+          if (!isFinite(xShift) || isNaN(xShift)) return null;
+        }
+        
+        // y - a = mx + xShift
+        // y = mx + xShift + a
+        const intercept = a + xShift;
+        return { m: m, b: intercept };
+      }
+      
+      const mPart = rightSide.slice(0, parenIndex);
+      let m;
+      
+      // Handle implicit coefficient: (x-a) means m=1, -(x-a) means m=-1
+      if (mPart === '' || mPart === '+') {
+        m = 1;
+      } else if (mPart === '-') {
+        m = -1;
+      } else {
+        m = parseNumericValue(mPart);
+        if (!isFinite(m) || isNaN(m)) return null;
+      }
+      
+      // Extract what's inside the parentheses
+      const closeParenIndex = rightSide.lastIndexOf(')');
+      if (closeParenIndex === -1) return null;
+      
+      const insideParens = rightSide.slice(parenIndex + 1, closeParenIndex);
+      
+      // Should be x-a or x+b or just x
+      if (!insideParens.toLowerCase().startsWith('x')) return null;
+      
+      const xPart = insideParens.slice(1);
+      let b = 0;
+      if (xPart !== '' && xPart !== '+' && xPart !== '-') {
+        b = parseNumericValue(xPart);
+        if (!isFinite(b) || isNaN(b)) return null;
+        b = -b; // because x-a means we subtract a
+      }
+      
+      // Convert point-slope to slope-intercept: y - a = m(x - b)
+      // y = m(x - b) + a
+      // y = mx - mb + a
+      const intercept = a - m * b;
+      
+      return { m: m, b: intercept };
+    }
+
+    // GENERAL FORM PARSER: ax + by + c = 0
+    function parseGeneralForm(input) {
+      input = input.replace(/\s+/g, ''); // remove spaces
+      
+      // Must have an equals sign
+      const eqIndex = input.indexOf('=');
+      if (eqIndex === -1) return null;
+      
+      const leftSide = input.slice(0, eqIndex);
+      const rightSide = input.slice(eqIndex + 1);
+      
+      // Right side should be 0
+      if (rightSide !== '0') return null;
+      
+      // Check for vertical line: x + c = 0 or ax + c = 0 (no y term)
+      if (!leftSide.toLowerCase().includes('y')) {
+        const xMatch = leftSide.match(/^([+-]?[\d./\s()]*)?x([+-][\d./\s()]+)?$/i);
+        if (xMatch) {
+          const a = parseNumericValue(xMatch[1] || '1');
+          const c = parseNumericValue(xMatch[2] || '0');
+          if (!isFinite(a) || !isFinite(c) || isNaN(a) || isNaN(c) || a === 0) return null;
+          return { vertical: true, xVal: -c / a };
+        }
+        return null;
+      }
+      
+      // Check for horizontal line: by + c = 0 (no x term)
+      if (!leftSide.toLowerCase().includes('x')) {
+        const yMatch = leftSide.match(/^([+-]?[\d./\s()]*)?y([+-][\d./\s()]+)?$/i);
+        if (yMatch) {
+          const b = parseNumericValue(yMatch[1] || '1');
+          const c = parseNumericValue(yMatch[2] || '0');
+          if (!isFinite(b) || !isFinite(c) || isNaN(b) || isNaN(c) || b === 0) return null;
+          return { m: 0, b: -c / b };
+        }
+        return null;
+      }
+      
+      // General case: ax + by + c = 0
+      // Find positions of x and y terms
+      const xIndex = leftSide.toLowerCase().indexOf('x');
+      const yIndex = leftSide.toLowerCase().indexOf('y');
+      
+      if (xIndex === -1 || yIndex === -1) return null;
+      
+      let a, b, c;
+      
+      if (xIndex < yIndex) {
+        // x comes before y: ax + by + c
+        const aPart = leftSide.slice(0, xIndex);
+        a = parseNumericValue(aPart || '1');
+        
+        const bPart = leftSide.slice(xIndex + 1, yIndex);
+        b = parseNumericValue(bPart || '1');
+        
+        const cPart = leftSide.slice(yIndex + 1);
+        c = parseNumericValue(cPart || '0');
+      } else {
+        // y comes before x: by + ax + c
+        const bPart = leftSide.slice(0, yIndex);
+        b = parseNumericValue(bPart || '1');
+        
+        const aPart = leftSide.slice(yIndex + 1, xIndex);
+        a = parseNumericValue(aPart || '1');
+        
+        const cPart = leftSide.slice(xIndex + 1);
+        c = parseNumericValue(cPart || '0');
+      }
+      
+      if (!isFinite(a) || !isFinite(b) || !isFinite(c) || isNaN(a) || isNaN(b) || isNaN(c)) {
+        return null;
+      }
+      
+      if (b === 0) {
+        // Vertical line: ax + c = 0 → x = -c/a
+        if (a === 0) return null;
+        return { vertical: true, xVal: -c / a };
+      }
+      
+      // Convert to slope-intercept: ax + by + c = 0
+      // by = -ax - c
+      // y = (-a/b)x + (-c/b)
+      const slope = -a / b;
+      const intercept = -c / b;
+      
+      return { m: slope, b: intercept };
+    }
+
+  function fireLaser() {
+    const eq = document.getElementById("eqInput").value.trim();
+    const parsed = parseEquation(eq);
+    if (!parsed) {
+      document.getElementById("output").textContent = "❌ Invalid equation!";
+      return;
+    }
+  
+    const difficulty = document.getElementById("difficulty").value;
+
+    // --- HARD MODE: block vertical and horizontal completely
+    if (difficulty === "hard" || difficulty === "boss") {
+        if (parsed.vertical) {
+            document.getElementById("output").textContent =
+            "🚫 Vertical lines are disabled in Hard/Boss mode!";
+            return;
+        }
+        if (parsed.m === 0) {
+            document.getElementById("output").textContent =
+            "🚫 Horizontal lines are disabled in Hard/Boss mode!";
+            return;
+        }
+    }
+    
+    // --- MEDIUM MODE: allow only one vertical & one horizontal
+    if (difficulty === "medium") {
+      if (parsed.vertical) {
+          if (verticalUsed) {
+          document.getElementById("output").textContent =
+          "🚫 You've already used your one vertical line!";
+          return;
+          } else {
+          verticalUsed = true;
+          }
+      }
+      if (parsed.m === 0) {
+          if (horizontalUsed) {
+          document.getElementById("output").textContent =
+          "🚫 You've already used your one horizontal line!";
+          return;
+          } else {
+          horizontalUsed = true;
+          }
+      }
+    }
+    
+        shots++;
+        let hits = 0;
+        zombies.forEach(z => {
+        if (!z.alive) return;
+        if (parsed.vertical) {
+            if (Math.abs(z.x - parsed.xVal) < 0.01) {
+            z.alive = false;
+            hits++;
+            }
+        } else {
+            const yLine = parsed.m * z.x + parsed.b;
+            if (Math.abs(yLine - z.y) < 0.01) {
+            z.alive = false;
+            hits++;
+            }
+        }
+        });
+        
+        kills += hits;
+        
+        // Add timestamp to laser for boss mode fade-out
+        if (bossMode) {
+          parsed.timestamp = Date.now();
+        }
+        lasers.push(parsed);
+        updateEquationList();
+        drawGrid();
+
+        let remaining = zombies.filter(z => z.alive).length;
+        
+        // Handle boss mode logic
+        if (bossMode && boss && boss.alive) {
+          // Check if boss is hit by this line
+          let bossHit = false;
+          if (parsed.vertical) {
+            if (Math.abs(boss.x - parsed.xVal) < 0.01) bossHit = true;
+          } else {
+            const yLine = parsed.m * boss.x + parsed.b;
+            if (Math.abs(yLine - boss.y) < 0.01) bossHit = true;
+          }
+
+          // If boss and last zombie both hit in same shot → damage boss
+          if (bossHit && remaining === 0) {
+            bossHealth--;
+            if (bossHealth <= 0) {
+              boss.alive = false;
+              bossMode = false;
+              if (window.bossRedrawInterval) {
+                clearInterval(window.bossRedrawInterval);
+                window.bossRedrawInterval = null;
+              }
+              drawGrid();
+              updateScore();
+              showWinPopup();
+              return;
+            } else {
+              document.getElementById("output").innerHTML = `💥 ${hits} hit | 💀 Boss took damage! (${bossHealth} HP left)`;
+              showBossDamagePopup()
+              // Respawn 3 new zombies as a mini wave after each boss hit
+              for (let i = 0; i < 3; i++) spawnZombie();
+              remaining = zombies.filter(z => z.alive).length; // Update count after spawning
+            }
+          } else {
+            // Boss still alive – spawn exactly one new zombie per shot
+            if (zombies.filter(z => z.alive).length + 1 < 20) {
+              spawnZombie();
+              remaining = zombies.filter(z => z.alive).length; // Update count after spawning
+            } else {
+              showLosePopup();
+              return;
+            }
+          }
+
+          document.getElementById("output").innerHTML = `<br>🧟 Remaining: ${remaining}`;
+          updateScore();
+          drawGrid();
+          
+          // Set up continuous redraw in boss mode to handle laser fade-out
+          if (!window.bossRedrawInterval) {
+            window.bossRedrawInterval = setInterval(() => {
+              if (bossMode) drawGrid();
+              else {
+                clearInterval(window.bossRedrawInterval);
+                window.bossRedrawInterval = null;
+              }
+            }, 100);
+          }
+        } else {
+          // Non-boss mode or boss defeated
+          document.getElementById("output").innerHTML =
+            `💥 ${hits} hit | 🧟 Remaining: ${remaining}`;
+
+          updateScore();
+
+          if (remaining === 0) {
+            document.getElementById("output").innerHTML += "<br>🎉 All zombies destroyed!";
+            showWinPopup();
+          }
+        }
+
+        document.getElementById("eqInput").value = "";
+  }
+
+  function updateScore() {
+    const acc = shots ? ((kills / shots) * 100).toFixed(1) : 0;
+    let scoreText = `Shots: ${shots} | Kills: ${kills} | Accuracy: ${acc}%`;
+    if (bossMode && boss && boss.alive) {
+      scoreText += ` | Boss HP: ${"❤️".repeat(bossHealth)}`;
+    }
+    document.getElementById("scoreboard").textContent = scoreText;
+  }
+
+  function spawnZombie() {
+    let newZ;
+    do {
+      newZ = { x: randInt(-gridSize, gridSize), y: randInt(-gridSize, gridSize), alive: true };
+    } while (
+      zombies.some(z => z.x === newZ.x && z.y === newZ.y) ||
+      (boss && boss.x === newZ.x && boss.y === newZ.y)
+    );
+    zombies.push(newZ);
+  }
+
+  function formatEquation(l) {
+    if (l.vertical) return `x = ${l.xVal}`;
+
+    const m = l.m;
+    const b = l.b;
+
+    // Build slope term
+    let mTerm;
+    if (m === 0) {
+      return `y = ${b}`;
+    } else if (m === 1) {
+      mTerm = "x";
+    } else if (m === -1) {
+      mTerm = "-x";
+    } else {
+      // Show clean decimals — trim trailing zeros
+      const mStr = parseFloat(m.toPrecision(10)).toString();
+      mTerm = `${mStr}x`;
+    }
+
+    // Build intercept term
+    if (b === 0) return `y = ${mTerm}`;
+
+    const bStr = parseFloat(b.toPrecision(10)).toString();
+    const sign = b > 0 ? "+" : "−";
+    return `y = ${mTerm} ${sign} ${Math.abs(parseFloat(bStr))}`;
+  }
+
+	function updateEquationList() {
+	  const listDiv = document.getElementById("equationList");
+	  if (lasers.length === 0) {
+		listDiv.textContent = "";
+		return;
+	  }
+
+	  const lines = lasers.map((l, i) => `${i + 1}. ${formatEquation(l)}`);
+    listDiv.innerHTML = `<strong>Shots fired:</strong><br>${lines.join("<br>")}`;
+}
+
+  function restartGame() {
+    const difficulty = document.getElementById("difficulty").value;
+    bossMode = (difficulty === "boss");
+
+    lasers = [];
+    shots = 0;
+    kills = 0;
+    verticalUsed = false;
+    horizontalUsed = false;
+    document.getElementById("output").textContent = "";
+    document.getElementById("equationList").textContent = "";
+    document.getElementById("scoreboard").textContent = "";
+    
+    // Clear boss redraw interval if it exists
+    if (window.bossRedrawInterval) {
+      clearInterval(window.bossRedrawInterval);
+      window.bossRedrawInterval = null;
+    }
+
+    if (bossMode) {
+      initZombies(5); // start with 5 normal zombies
+      bossHealth = 5;
+      let bx, by;
+      do {
+        bx = randInt(-gridSize, gridSize);
+        by = randInt(-gridSize, gridSize);
+      } while (zombies.some(z => z.x === bx && z.y === by));
+      boss = { x: bx, y: by, alive: true };
+    } else {
+      const count = parseInt(document.getElementById("zombieCount").value);
+      initZombies(count);
+      boss = null;
+      bossHealth = 0;
+    }
+
+    updateScore();
+    drawGrid();
+    updatePlaceholder();
+  }
+	
+	function showHelp() {
+	  document.getElementById("helpPopup").style.display = "block";
+	}
+
+	function closeHelp() {
+	  document.getElementById("helpPopup").style.display = "none";
+	}
+
+  //Win Game message and restart options  
+  function showWinPopup() {
+    const acc = shots ? ((kills / shots) * 100).toFixed(1) : 0;
+    document.getElementById("winStats").innerHTML =
+      `${kills} zombies destroyed with ${shots} shots<br>` +
+      `Accuracy: ${acc}%`;
+
+    const popup = document.getElementById("winPopup");
+    popup.style.display = "block";
+  // Wait a short moment so CSS transition runs
+    requestAnimationFrame(() => {
+      popup.style.opacity = "1";
+      popup.style.transform = "translate(-50%, -50%) scale(1)";
+    });
+  }
+
+  function closeWinPopup() {
+    const popup = document.getElementById("winPopup");
+    popup.style.opacity = "0";
+    popup.style.transform = "translate(-50%, -50%) scale(0.8)";
+    // Wait for fade-out to complete before hiding
+    setTimeout(() => {
+      popup.style.display = "none";
+      restartGame();
+    }, 500);
+  }
+
+  //Lose game - message and restart options
+  function showLosePopup() {
+    const acc = shots ? ((kills / shots) * 100).toFixed(1) : 0;
+    document.getElementById("loseStats").innerHTML =
+      `${kills} zombies destroyed with ${shots} shots<br>` +
+      `Accuracy: ${acc}%`;
+
+    const popup = document.getElementById("losePopup");
+    popup.style.display = "block";
+    // Wait a short moment so CSS transition runs
+    requestAnimationFrame(() => {
+      popup.style.opacity = "1";
+      popup.style.transform = "translate(-50%, -50%) scale(1)";
+    });
+  }
+
+  function closeLosePopup() {
+    const popup = document.getElementById("losePopup");
+    popup.style.opacity = "0";
+    popup.style.transform = "translate(-50%, -50%) scale(0.8)";
+    // Wait for fade-out to complete before hiding
+    setTimeout(() => {
+      popup.style.display = "none";
+      restartGame();
+    }, 500);
+  }
+
+  //Pop ups to let you know Boss has lost health
+  function showBossDamagePopup() {
+    const popup = document.getElementById("bossDamagePopup");
+    popup.style.display = "block";
+    // Wait a short moment so CSS transition runs
+    requestAnimationFrame(() => {
+      popup.style.opacity = "1";
+      popup.style.transform = "translate(-50%, -50%) scale(1)";
+    });
+  }
+
+  function closeBossDamagePopup() {
+    const popup = document.getElementById("bossDamagePopup");
+    popup.style.opacity = "0";
+    popup.style.transform = "translate(-50%, -50%) scale(0.8)";
+    // Wait for fade-out to complete before hiding
+    setTimeout(() => {
+      popup.style.display = "none";
+    }, 500);
+  }
+
+  // Initialize game on load
+  restartGame();
+
+  </script>
+
+  <!-- WIN POPUP -->
+  <div id="winPopup" style="
+    display:none;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%) scale(0.8);
+    background:#111;
+    color:#8f8;
+    border:2px solid #5f5;
+    border-radius:12px;
+    padding:25px;
+    width:320px;
+    z-index:2000;
+    text-align:center;
+    box-shadow:0 0 25px #0f0;
+    opacity:0;
+    transition: opacity 0.5s ease, transform 0.5s ease;
+    ">
+    <h2>🎉 You Win!</h2>
+    <p id="winStats"></p>
+    <button onclick="closeWinPopup()">Play Again</button>
+  </div>
+
+  <!-- Boss Damage POPUP -->
+  <div id="bossDamagePopup" style="
+    display:none;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%) scale(0.8);
+    background:#111;
+    color:#8f8;
+    border:2px solid #5f5;
+    border-radius:12px;
+    padding:25px;
+    width:320px;
+    z-index:2000;
+    text-align:center;
+    box-shadow:0 0 25px #0f0;
+    opacity:0;
+    transition: opacity 0.5s ease, transform 0.5s ease;
+    ">
+    <h3>🎉 Boss has taken damage</h3>
+    <button onclick="closeBossDamagePopup()">Keep Going!!</button>
+  </div>
+
+  <!-- LOSE POPUP -->
+  <div id="losePopup" style="
+    display:none;
+    position:fixed;
+    top:50%;
+    left:50%;
+    transform:translate(-50%, -50%) scale(0.8);
+    background:#111;
+    color:#f55;
+    border:2px solid #f33;
+    border-radius:12px;
+    padding:25px;
+    width:320px;
+    z-index:2000;
+    text-align:center;
+    box-shadow:0 0 25px #f00;
+    opacity:0;
+    transition: opacity 0.5s ease, transform 0.5s ease;
+    ">
+    <h2>🧟 You Lost!</h2>
+    <p>The zombies swarm you...<br>Your brains were delicious!! 🧠</p>
+    <p id="loseStats"></p>
+    <button onclick="closeLosePopup()">Try Again</button>
+  </div>
+</body>
+</html>
